@@ -60,6 +60,15 @@
       color: #e2e8f0;
     }
 
+    /* [추가] 다음 조각 미리보기 캔버스 */
+    #nextCanvas {
+      display: block;
+      width: 100%;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 4px;
+    }
+
     /* 게임 오버 오버레이 */
     #overlay {
       display: none;
@@ -113,6 +122,11 @@
 
   <!-- 사이드 패널 -->
   <div class="side-panel">
+    <!-- [추가] 다음 조각 미리보기 -->
+    <div class="panel-box">
+      <h3>다음</h3>
+      <canvas id="nextCanvas" width="120" height="100"></canvas>
+    </div>
     <div class="panel-box">
       <h3>점수</h3>
       <div class="value" id="scoreDisplay">0</div>
@@ -177,11 +191,17 @@ const PIECE_TYPES = Object.keys(SHAPES);
 const canvas = document.getElementById('gameCanvas');
 const ctx    = canvas.getContext('2d');
 
+// [추가] 미리보기 캔버스
+const nextCanvas = document.getElementById('nextCanvas');
+const nextCtx    = nextCanvas.getContext('2d');
+const PREVIEW_BLOCK = 24;  // 미리보기 한 칸의 픽셀 크기
+
 // ============================================================
 //  게임 상태 변수
 // ============================================================
 let board        = [];     // 2D 배열: null = 빈칸, 색상 문자열 = 블록
 let currentPiece = null;   // 현재 블록 { shape, color, x, y }
+let nextType     = null;   // [추가] 다음에 나올 조각 종류 ('I','O',...)
 let score        = 0;
 let level        = 1;
 let linesCleared = 0;
@@ -212,10 +232,47 @@ function initBoard() {
 }
 
 // ============================================================
-//  새 블록 생성: 랜덤 종류, 보드 가운데 위쪽에서 시작
+//  [추가] 랜덤 조각 종류 선택
+// ============================================================
+function randomType() {
+  return PIECE_TYPES[Math.floor(Math.random() * PIECE_TYPES.length)];
+}
+
+// ============================================================
+//  [추가] 다음 조각 미리보기 그리기 (캔버스 가운데 정렬)
+// ============================================================
+function drawNext() {
+  // 배경 지우기
+  nextCtx.fillStyle = '#0f172a';
+  nextCtx.fillRect(0, 0, nextCanvas.width, nextCanvas.height);
+  if (!nextType) return;
+
+  const shape = SHAPES[nextType];
+  const color = COLORS[nextType];
+  // 조각 크기를 기준으로 가운데 위치 계산
+  const offsetX = (nextCanvas.width  - shape[0].length * PREVIEW_BLOCK) / 2;
+  const offsetY = (nextCanvas.height - shape.length    * PREVIEW_BLOCK) / 2;
+
+  shape.forEach((row, r) => {
+    row.forEach((v, c) => {
+      if (!v) return;
+      const px = offsetX + c * PREVIEW_BLOCK;
+      const py = offsetY + r * PREVIEW_BLOCK;
+      nextCtx.fillStyle = color;
+      nextCtx.fillRect(px, py, PREVIEW_BLOCK - 1, PREVIEW_BLOCK - 1);
+      nextCtx.fillStyle = 'rgba(255,255,255,0.2)';
+      nextCtx.fillRect(px, py, PREVIEW_BLOCK - 1, 3);
+    });
+  });
+}
+
+// ============================================================
+//  [수정] 새 블록 생성
+//  미리보기에 있던 조각이 실제로 등장하고, 새 다음 조각을 뽑아 미리보기 갱신
 // ============================================================
 function createPiece() {
-  const type  = PIECE_TYPES[Math.floor(Math.random() * PIECE_TYPES.length)];
+  const type  = nextType || randomType(); // 첫 시작 시에는 nextType이 없으므로 새로 뽑음
+  nextType    = randomType();             // 다음 조각 미리 결정
   const shape = SHAPES[type].map(row => [...row]); // 원본 보호를 위해 복사
   currentPiece = {
     shape,
@@ -223,6 +280,7 @@ function createPiece() {
     x: Math.floor((COLS - shape[0].length) / 2),
     y: 0,
   };
+  drawNext(); // 미리보기 갱신
   return currentPiece;
 }
 
@@ -293,7 +351,7 @@ function clearLines() {
 }
 
 // ============================================================
-//  블록 고정 → 줄 삭제 → 새 블록 생성 → 게임 오버 검사
+//  블록 고정 → 줄 삭제 → 새 블록 생성(미리보기 조각 등장) → 게임 오버 검사
 // ============================================================
 function lockPiece() {
   placePiece();
@@ -435,8 +493,9 @@ function startGame() {
   gameOver     = false;
   dropInterval = 1000;
   lastTime     = performance.now();
+  nextType     = null;  // [추가] 재시작 시 이전 미리보기 조각 초기화
 
-  createPiece();
+  createPiece();        // 현재 조각 생성 + 다음 조각 미리보기 표시
   updateUI();
 
   document.getElementById('overlay').classList.remove('show');
